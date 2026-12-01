@@ -1,3 +1,6 @@
+## 2.5.0
+- Imagem para Instagram (1080×1350): resumo do mês com peso inicial e final, gráfico, meta, média de atividade, média de sono e evolução de massa gorda e massa magra.
+
 ## 2.4.0
 - Relatório em imagem: bloco Bioimpedância comparando a semana passada com esta (peso, gordura, massa magra, músculo, visceral, água, IMC e TMB).
 

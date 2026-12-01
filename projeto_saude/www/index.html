@@ -709,6 +709,12 @@ section.panel.solto > .panel-head h2{font-size:1.2rem}
           <button type="button" class="btn" id="relCopiar" style="height:48px;padding:0 22px">Copiar relatório</button>
           <button type="button" class="btn lime" id="relImagem" style="height:48px;padding:0 22px">Gerar imagem</button>
         </div>
+        <div class="rel-head">
+          <label>Mês para o Instagram
+            <select id="igMes"></select>
+          </label>
+          <button type="button" class="btn ghost" id="igBtn" style="height:48px;padding:0 22px">📸 Imagem para Instagram</button>
+        </div>
         <div class="rel-img" id="relImgBox" hidden>
           <img id="relImg" alt="Relatório do Projeto Saúde em imagem">
           <div class="rel-img-acoes"><a class="btn lime" id="relBaixar" download="projeto-saude.png">Baixar imagem</a><button type="button" class="btn ghost" id="relCompart" hidden>Compartilhar</button></div>
@@ -1111,8 +1117,102 @@ section.panel.solto > .panel-head h2{font-size:1.2rem}
     bt.disabled=false; bt.textContent='Gerar imagem';
   }
   $('#relImagem').addEventListener('click',gerarImagemRelatorio);
+
+  /* ===== Imagem para Instagram (resumo do mês) ===== */
+  const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  function preencherMesesIG(){
+    const sel=$('#igMes'); if(!sel) return; const atual=sel.value;
+    const ms=[...new Set(registros.filter(r=>r.tipo==='peso'||r.tipo==='atividade').map(r=>r.data.slice(0,7)))].sort().reverse();
+    if(!ms.length){ sel.innerHTML='<option value="">—</option>'; return; }
+    sel.innerHTML=ms.map(m=>`<option value="${m}">${MESES[Number(m.slice(5))-1]} ${m.slice(0,4)}</option>`).join('');
+    const t=hoje(); const padrao = Number(t.slice(8))<=5 && ms.length>1 && ms[0]===t.slice(0,7) ? ms[1] : ms[0];
+    sel.value = ms.includes(atual)?atual:padrao;
+  }
+  async function gerarImagemInstagram(){
+    const bt=$('#igBtn'); const mes=$('#igMes').value; if(!mes) return;
+    bt.disabled=true; const txt0=bt.textContent; bt.textContent='Gerando…';
+    try{
+      try{ await document.fonts.ready; }catch(e){}
+      const nomeMes=MESES[Number(mes.slice(5))-1];
+      const doMes=r=>r.data&&r.data.slice(0,7)===mes;
+      const n1=v=>(Math.round(v*10)/10).toLocaleString('pt-BR');
+      const pesos=registros.filter(r=>r.tipo==='peso'&&doMes(r)).sort((a,b)=>a.data.localeCompare(b.data));
+      const todosP=registros.filter(r=>r.tipo==='peso').sort((a,b)=>a.data.localeCompare(b.data));
+      const ats=registros.filter(r=>r.tipo==='atividade'&&doMes(r)&&(r.passos||r.min));
+      const sn=registros.filter(r=>r.tipo==='atividade'&&doMes(r)&&r.sonoTotal);
+      const bio=pesos.filter(r=>r.gordura&&r.kg);
+      const W=1080,H=1350, c0=document.createElement('canvas'); const sc=2; c0.width=W*sc; c0.height=H*sc; const c=c0.getContext('2d'); c.scale(sc,sc);
+      const F='Outfit, "Avenir Next", system-ui, sans-serif';
+      const rr=(x,y,w,h,r)=>{ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); };
+      const LIME='#C5E86C', TXT='#F2F3EE', MUT='#AEB6AE', CARD='rgba(255,255,255,0.08)';
+      // fundo
+      const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'#3F4A45'); g.addColorStop(0.55,'#2C3832'); g.addColorStop(1,'#1D2621'); c.fillStyle=g; c.fillRect(0,0,W,H);
+      const rg=c.createRadialGradient(W*0.85,H*0.08,10,W*0.85,H*0.08,520); rg.addColorStop(0,'rgba(197,232,108,0.22)'); rg.addColorStop(1,'rgba(197,232,108,0)'); c.fillStyle=rg; c.fillRect(0,0,W,H);
+      const P=64;
+      // título
+      c.fillStyle=LIME; c.font='600 30px '+F; c.fillText('PROJETO SAÚDE',P,P+34);
+      c.fillStyle=TXT; c.font='700 72px '+F; c.fillText(nomeMes,P,P+112);
+      c.fillStyle=MUT; c.font='500 30px '+F; c.fillText('resumo do mês · '+mes.slice(0,4),P,P+156);
+      // bloco peso
+      let y=P+200; const bw=W-2*P;
+      rr(P,y,bw,470,36); c.fillStyle=CARD; c.fill();
+      if(pesos.length){
+        const a=pesos[0], z=pesos[pesos.length-1], d=z.kg-a.kg;
+        c.fillStyle=MUT; c.font='500 26px '+F; c.fillText('Peso',P+40,y+56);
+        c.fillStyle=TXT; c.font='600 40px '+F; c.fillText(kg(a.kg)+' kg  →  '+kg(z.kg)+' kg',P+40,y+110);
+        c.textAlign='right'; c.fillStyle=d<=0?LIME:'#EF8A74'; c.font='700 64px '+F; c.fillText((d<=0?'−':'+')+kg(Math.abs(d))+' kg',P+bw-40,y+112); c.textAlign='left';
+        // gráfico (sem aplicações)
+        if(pesos.length>1){
+          const gx=P+40, gy=y+170, gw=bw-80, gh=250;
+          const v=pesos.map(r=>r.kg); let lo=Math.min(...v), hi=Math.max(...v); if(hi-lo<2){ const m=(hi+lo)/2; lo=m-1; hi=m+1; } lo-=0.5; hi+=0.5;
+          const t0=parse(mes+'-01').getTime(); const fim=new Date(parse(mes+'-01')); fim.setMonth(fim.getMonth()+1); fim.setDate(0); const t1=fim.getTime();
+          const X=dd=>gx+(parse(dd).getTime()-t0)/(t1-t0)*gw, Y=k=>gy+(hi-k)/(hi-lo)*gh;
+          const ar=c.createLinearGradient(0,gy,0,gy+gh); ar.addColorStop(0,'rgba(197,232,108,0.45)'); ar.addColorStop(1,'rgba(197,232,108,0)');
+          c.beginPath(); pesos.forEach((r,i)=>{ i?c.lineTo(X(r.data),Y(r.kg)):c.moveTo(X(r.data),Y(r.kg)); }); c.lineTo(X(z.data),gy+gh); c.lineTo(X(a.data),gy+gh); c.closePath(); c.fillStyle=ar; c.fill();
+          c.beginPath(); pesos.forEach((r,i)=>{ i?c.lineTo(X(r.data),Y(r.kg)):c.moveTo(X(r.data),Y(r.kg)); }); c.strokeStyle=LIME; c.lineWidth=5; c.lineJoin='round'; c.lineCap='round'; c.stroke(); c.lineWidth=1;
+          [a,z].forEach(r=>{ c.beginPath(); c.arc(X(r.data),Y(r.kg),10,0,7); c.fillStyle=LIME; c.fill(); c.strokeStyle='#1D2621'; c.lineWidth=4; c.stroke(); c.lineWidth=1; });
+          c.fillStyle=MUT; c.font='500 22px '+F; c.fillText('1º',gx,gy+gh+34); c.textAlign='right'; c.fillText(fim.getDate()+'/'+String(fim.getMonth()+1).padStart(2,'0'),gx+gw,gy+gh+34); c.textAlign='left';
+        }
+      } else { c.fillStyle=MUT; c.font='500 30px '+F; c.fillText('Sem pesagens neste mês',P+40,y+80); }
+      y+=470+24;
+      // meta
+      rr(P,y,bw,150,36); c.fillStyle=CARD; c.fill();
+      const base=Number(plano.pesoInicial)||(todosP[0]||{}).kg, atual=(pesos[pesos.length-1]||todosP[todosP.length-1]||{}).kg;
+      if(plano.meta&&base&&atual){ const tot=base-plano.meta, pc=tot>0?Math.max(0,Math.min(1,(base-atual)/tot)):0;
+        c.fillStyle=MUT; c.font='500 26px '+F; c.fillText('Meta '+kg(Number(plano.meta))+' kg',P+40,y+52);
+        c.textAlign='right'; c.fillStyle=TXT; c.font='700 38px '+F; c.fillText(Math.round(pc*100)+'%',P+bw-40,y+56); c.textAlign='left';
+        rr(P+40,y+84,bw-80,26,13); c.fillStyle='rgba(255,255,255,0.12)'; c.fill();
+        if(pc>0){ rr(P+40,y+84,Math.max(26,(bw-80)*pc),26,13); c.fillStyle=LIME; c.fill(); }
+        c.fillStyle=MUT; c.font='500 20px '+F; c.fillText('−'+kg(Math.max(0,base-atual))+' kg desde o início · faltam '+kg(Math.max(0,atual-plano.meta))+' kg',P+40,y+138);
+      }
+      y+=150+24;
+      // 3 cartões: atividade, sono, composição
+      const cw=(bw-2*24)/3, chh=H-y-110;
+      const card=(i,tit,linhas)=>{ const x=P+i*(cw+24); rr(x,y,cw,chh,32); c.fillStyle=CARD; c.fill();
+        c.fillStyle=MUT; c.font='500 24px '+F; c.fillText(tit,x+30,y+48);
+        let yy=y+104; linhas.forEach(([big,sub])=>{ c.fillStyle=TXT; c.font='700 40px '+F; c.fillText(big,x+30,yy); c.fillStyle=MUT; c.font='500 20px '+F; c.fillText(sub,x+30,yy+30); yy+=88; }); };
+      const md=k=>ats.length?ats.reduce((s,r)=>s+(r[k]||0),0)/ats.length:0;
+      card(0,'Atividade',ats.length?[[Math.round(md('passos')).toLocaleString('pt-BR'),'passos por dia'],[Math.round(md('min'))+' min','exercício por dia']]:[['—','sem dados']]);
+      const sm=sn.length?Math.round(sn.reduce((s,r)=>s+(r.sono||0),0)/sn.length):0;
+      card(1,'Sono',sn.length?[[hhmm(sm),'por noite, em média'],[String(Math.round(sn.reduce((s,r)=>s+notaSono(r).pts,0)/sn.length)),'nota média']]:[['—','sem dados']]);
+      if(bio.length){ const a=bio[0], z=bio[bio.length-1]; const gA=a.kg*a.gordura/100, gZ=z.kg*z.gordura/100;
+        const mA=a.magra||a.kg-gA, mZ=z.magra||z.kg-gZ; const dg=gZ-gA, dm=mZ-mA;
+        card(2,'Composição',[[n1(gZ)+' kg',(bio.length>1?(dg<=0?'−':'+')+n1(Math.abs(dg))+' kg ':'')+'massa gorda'],[n1(mZ)+' kg',(bio.length>1?(dm<0?'−':'+')+n1(Math.abs(dm))+' kg ':'')+'massa magra']]);
+      } else card(2,'Composição',[['—','sem bioimpedância']]);
+      // rodapé
+      c.fillStyle=MUT; c.font='500 22px '+F; c.textAlign='center'; c.fillText('Apple Watch · balança de bioimpedância · acompanhamento médico',W/2,H-48); c.textAlign='left';
+      const blob=await new Promise(r=>c0.toBlob(r,'image/png'));
+      const url=URL.createObjectURL(blob), nomeArq='projeto-saude-'+mes+'-instagram.png';
+      $('#relImg').src=url; const a=$('#relBaixar'); a.href=url; a.download=nomeArq; $('#relImgBox').hidden=false;
+      const file=new File([blob],nomeArq,{type:'image/png'}); const cs=$('#relCompart');
+      if(navigator.canShare&&navigator.canShare({files:[file]})){ cs.hidden=false; cs.onclick=()=>navigator.share({files:[file]}).catch(()=>{}); } else cs.hidden=true;
+      $('#relImgBox').scrollIntoView({behavior:'smooth',block:'nearest'});
+    }catch(e){ console.error(e); $('#relMsg').textContent='Não consegui gerar a imagem do Instagram.'; }
+    bt.disabled=false; bt.textContent=txt0;
+  }
+  $('#igBtn').addEventListener('click',gerarImagemInstagram);
   function renderRelatorio(){
-    const box=$('#rel'); if(!box) return;
+    const box=$('#rel'); if(!box) return; preencherMesesIG();
     const t=hoje(); const per=$('#rel-periodo').value;
     let ini;
     if(per==='inicio'){ const ds=registros.map(r=>r.data).filter(Boolean).sort(); ini = plano.inicio && (!ds.length||plano.inicio<ds[0]) ? plano.inicio : (ds[0]||t); }
